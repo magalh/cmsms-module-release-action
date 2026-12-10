@@ -28,7 +28,7 @@ runs:
         bash "$GITHUB_ACTION_PATH/build-release.sh" -o "$RUNNER_TEMP/dist" -e "${GITHUB_REF_NAME#v}"
 
     - name: Upload workflow artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ steps.build.outputs.module }}-${{ steps.build.outputs.version }}
         path: ${{ steps.build.outputs.dir }}/*
