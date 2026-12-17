@@ -18,7 +18,7 @@
  * Exit codes:
  *   0  XML written
  *   1  error (bad input, missing module file, unexpected exception)
- *   3  the module needs the CMSMS runtime for metadata (for example MinimumCMSVersion() or a missing core language key).
+ *   3  the module needs the CMSMS runtime for metadata (for example a missing core language key).
  *      The XML cannot be produced standalone.
  *   4  README.md is missing; the README is required for standalone module help.
  */
@@ -123,8 +123,8 @@ abstract class CMSModule
 
     public function MinimumCMSVersion()
     {
-        // The core default is the CMSMS version of the site, which the standalone packager does not have.
-        throw new XmlStandaloneUnsupported(get_class($this) . ' does not declare MinimumCMSVersion()');
+        // CmsModuleInfo defaults an omitted minimum to the installing site's version.
+        return null;
     }
 
     public function GetAdminDescription()
@@ -140,6 +140,20 @@ abstract class CMSModule
     public function GetChangeLog()
     {
         return '';
+    }
+
+    // FileManager and MicroTiny store static HTML changelogs as templates.
+    final public function ProcessTemplate($tpl_name, $designation = '', $cache = false, $cacheid = '')
+    {
+        if ($tpl_name !== 'changelog.tpl' || $designation !== '' || $cache || $cacheid !== '') {
+            throw new XmlStandaloneUnsupported('Only static changelog.tpl is supported');
+        }
+        $path = XmlStandaloneSupport::$moduleDir . '/templates/changelog.tpl';
+        $html = is_file($path) ? file_get_contents($path) : false;
+        if ($html === false || str_contains($html, '{') || str_contains($html, '<?')) {
+            throw new XmlStandaloneUnsupported('Missing or dynamic changelog.tpl');
+        }
+        return $html;
     }
 
     public function GetAuthor()
@@ -567,7 +581,10 @@ function build_module_xml($modinstance, $dir, $moduleName)
     $xmltxt .= "\t<dtdversion>" . MODULE_DTD_VERSION . "</dtdversion>\n";
     $xmltxt .= "\t<name>" . $modinstance->GetName() . "</name>\n";
     $xmltxt .= "\t<version>" . $modinstance->GetVersion() . "</version>\n";
-    $xmltxt .= "    <mincmsversion>" . $modinstance->MinimumCMSVersion() . "</mincmsversion>\n";
+    $minimum = $modinstance->MinimumCMSVersion();
+    if ($minimum !== null && $minimum !== '') {
+        $xmltxt .= "    <mincmsversion>" . $minimum . "</mincmsversion>\n";
+    }
     $readmeHtml = is_file($dir . '/README.md')
         ? markdown_to_html(read_module_readme($dir))
         : file_get_contents($dir . '/help.html');
@@ -653,6 +670,9 @@ function xml_standalone_run(array $argv)
 
     // Module files check for $gCms (CMSMS app object) in CMSMailer and similar. Only the guard is set.
     $gCms = new stdClass();
+    if ($moduleName === 'FilePicker' && !interface_exists('CMSMS\FilePickerInterface', false)) {
+        require_once __DIR__ . '/FilePickerInterface.php';
+    }
     require $file;
 
     if (!class_exists($moduleName, false) || !is_subclass_of($moduleName, 'CMSModule')) {
